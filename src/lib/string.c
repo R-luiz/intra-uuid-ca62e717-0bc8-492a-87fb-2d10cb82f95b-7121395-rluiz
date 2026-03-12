@@ -1,281 +1,311 @@
 #include "string.h"
 
+/* Fill the first 'n' bytes of 'dest' with the byte value 'c'.
+   Returns dest, or NULL if dest is NULL. */
 void *k_memset(void *dest, int c, size_t n)
 {
-    uint8_t *ptr;
-    size_t  i;
+    uint8_t *Ptr;
+    size_t  I;
 
     if (dest == NULL)
     {
         return (NULL);
     }
-    ptr = (uint8_t *)dest;
-    i = 0;
-    while (i < n)
+    Ptr = (uint8_t *)dest;
+    I = 0;
+    while (I < n)
     {
-        ptr[i] = (uint8_t)c;
-        i++;
+        Ptr[I] = (uint8_t)c;
+        I++;
     }
     return (dest);
 }
 
+/* Copy 'n' bytes from 'src' to 'dest'.  The regions must not overlap;
+   use k_memmove if they might. Returns dest, or NULL on NULL input. */
 void *k_memcpy(void *dest, const void *src, size_t n)
 {
-    uint8_t         *d;
-    const uint8_t   *s;
-    size_t          i;
+    uint8_t         *Dest;
+    const uint8_t   *Src;
+    size_t          I;
 
     if (dest == NULL || src == NULL)
     {
         return (NULL);
     }
-    d = (uint8_t *)dest;
-    s = (const uint8_t *)src;
-    i = 0;
-    while (i < n)
+    Dest = (uint8_t *)dest;
+    Src = (const uint8_t *)src;
+    I = 0;
+    while (I < n)
     {
-        d[i] = s[i];
-        i++;
+        Dest[I] = Src[I];
+        I++;
     }
     return (dest);
 }
 
+/* Copy 'n' bytes from 'src' to 'dest', handling overlapping regions safely.
+   Copies forward when dest < src, backward when dest > src. */
 void *k_memmove(void *dest, const void *src, size_t n)
 {
-    uint8_t         *d;
-    const uint8_t   *s;
-    size_t          i;
+    uint8_t         *Dest;
+    const uint8_t   *Src;
+    size_t          I;
 
     if (dest == NULL || src == NULL)
     {
         return (NULL);
     }
-    d = (uint8_t *)dest;
-    s = (const uint8_t *)src;
-    if (d < s)
+    Dest = (uint8_t *)dest;
+    Src = (const uint8_t *)src;
+    if (Dest < Src)
     {
-        i = 0;
-        while (i < n)
+        I = 0; // Non-overlapping or dest comes first — copy low to high
+        while (I < n)
         {
-            d[i] = s[i];
-            i++;
+            Dest[I] = Src[I];
+            I++;
         }
     }
-    else if (d > s)
+    else if (Dest > Src)
     {
-        i = n;
-        while (i > 0)
+        I = n; // dest comes after src — copy high to low to avoid clobbering
+        while (I > 0)
         {
-            i--;
-            d[i] = s[i];
+            I--;
+            Dest[I] = Src[I];
         }
     }
     return (dest);
 }
 
+/* Compare 'n' bytes from s1 and s2.
+   Returns 0 if equal, positive if s1 > s2, negative if s1 < s2.
+   Returns 0 if either pointer is NULL. */
 int k_memcmp(const void *s1, const void *s2, size_t n)
 {
-    const uint8_t   *p1;
-    const uint8_t   *p2;
-    size_t          i;
+    const uint8_t   *P1;
+    const uint8_t   *P2;
+    size_t          I;
 
     if (s1 == NULL || s2 == NULL)
     {
         return (0);
     }
-    p1 = (const uint8_t *)s1;
-    p2 = (const uint8_t *)s2;
-    i = 0;
-    while (i < n)
+    P1 = (const uint8_t *)s1;
+    P2 = (const uint8_t *)s2;
+    I = 0;
+    while (I < n)
     {
-        if (p1[i] != p2[i])
+        if (P1[I] != P2[I])
         {
-            return (p1[i] - p2[i]);
+            return (P1[I] - P2[I]); // First differing byte determines the result
         }
-        i++;
+        I++;
     }
     return (0);
 }
 
+/* Return the number of characters in 'str' before the null terminator.
+   Returns 0 if str is NULL. */
 size_t k_strlen(const char *str)
 {
-    size_t len;
+    size_t Len;
 
     if (str == NULL)
     {
         return (0);
     }
-    len = 0;
-    while (str[len] != '\0')
+    Len = 0;
+    while (str[Len] != '\0')
     {
-        len++;
+        Len++;
     }
-    return (len);
+    return (Len);
 }
 
+/* Compare two null-terminated strings lexicographically.
+   Returns 0 if equal, positive if s1 > s2, negative if s1 < s2.
+   Returns 0 if either pointer is NULL. */
 int k_strcmp(const char *s1, const char *s2)
 {
-    size_t i;
+    size_t I;
 
     if (s1 == NULL || s2 == NULL)
     {
         return (0);
     }
-    i = 0;
-    while (s1[i] != '\0' && s2[i] != '\0')
+    I = 0;
+    while (s1[I] != '\0' && s2[I] != '\0')
     {
-        if (s1[i] != s2[i])
+        if (s1[I] != s2[I])
         {
-            return ((uint8_t)s1[i] - (uint8_t)s2[i]);
+            return ((uint8_t)s1[I] - (uint8_t)s2[I]);
         }
-        i++;
+        I++;
     }
-    return ((uint8_t)s1[i] - (uint8_t)s2[i]);
+    return ((uint8_t)s1[I] - (uint8_t)s2[I]); // Handle different lengths
 }
 
+/* Compare up to 'n' characters of two strings.
+   Stops at the first difference, at a null terminator, or after n characters.
+   Returns 0 if either pointer is NULL or n is 0. */
 int k_strncmp(const char *s1, const char *s2, size_t n)
 {
-    size_t i;
+    size_t I;
 
     if (s1 == NULL || s2 == NULL || n == 0)
     {
         return (0);
     }
-    i = 0;
-    while (i < n && s1[i] != '\0' && s2[i] != '\0')
+    I = 0;
+    while (I < n && s1[I] != '\0' && s2[I] != '\0')
     {
-        if (s1[i] != s2[i])
+        if (s1[I] != s2[I])
         {
-            return ((uint8_t)s1[i] - (uint8_t)s2[i]);
+            return ((uint8_t)s1[I] - (uint8_t)s2[I]);
         }
-        i++;
+        I++;
     }
-    if (i < n)
+    if (I < n) // Loop ended early at a null — compare the terminators
     {
-        return ((uint8_t)s1[i] - (uint8_t)s2[i]);
+        return ((uint8_t)s1[I] - (uint8_t)s2[I]);
     }
     return (0);
 }
 
+/* Copy src into dest including the null terminator.
+   Returns dest, or NULL if either pointer is NULL. */
 char *k_strcpy(char *dest, const char *src)
 {
-    size_t i;
+    size_t I;
 
     if (dest == NULL || src == NULL)
     {
         return (NULL);
     }
-    i = 0;
-    while (src[i] != '\0')
+    I = 0;
+    while (src[I] != '\0')
     {
-        dest[i] = src[i];
-        i++;
+        dest[I] = src[I];
+        I++;
     }
-    dest[i] = '\0';
+    dest[I] = '\0';
     return (dest);
 }
 
+/* Copy at most 'n' characters from src into dest.
+   If src is shorter than n the remaining bytes of dest are zero-padded.
+   dest is NOT null-terminated if src is n characters or more. */
 char *k_strncpy(char *dest, const char *src, size_t n)
 {
-    size_t i;
+    size_t I;
 
     if (dest == NULL || src == NULL)
     {
         return (NULL);
     }
-    i = 0;
-    while (i < n && src[i] != '\0')
+    I = 0;
+    while (I < n && src[I] != '\0')
     {
-        dest[i] = src[i];
-        i++;
+        dest[I] = src[I];
+        I++;
     }
-    while (i < n)
+    while (I < n) // Zero-pad the remainder
     {
-        dest[i] = '\0';
-        i++;
+        dest[I] = '\0';
+        I++;
     }
     return (dest);
 }
 
+/* Convert signed integer 'value' to a null-terminated string in the given base
+   (2-16) and write it into 'buffer'.  Negative values are only handled in
+   base 10.  Uses a reversed-digit trick: build digits low-to-high in a
+   temporary array, then copy them in reverse to produce the correct order. */
 void k_itoa(int32_t value, char *buffer, int base)
 {
     static const char   digits[] = "0123456789ABCDEF";
-    char                temp[33];
-    int                 i;
-    int                 j;
-    int                 is_negative;
-    uint32_t            uvalue;
+    char                DigitBuf[33]; // 32 digits max (binary) + null
+    int                 I;
+    int                 J;
+    int                 IsNegative;
+    uint32_t            AbsValue;
 
     if (buffer == NULL || base < 2 || base > 16)
     {
         return;
     }
-    is_negative = 0;
+    IsNegative = 0;
     if (value < 0 && base == 10)
     {
-        is_negative = 1;
-        uvalue = (uint32_t)(-(value + 1)) + 1;
+        IsNegative = 1;
+        // Two's-complement safe negation avoids undefined behaviour on INT32_MIN
+        AbsValue = (uint32_t)(-(value + 1)) + 1;
     }
     else
     {
-        uvalue = (uint32_t)value;
+        AbsValue = (uint32_t)value;
     }
-    i = 0;
-    if (uvalue == 0)
+    I = 0;
+    if (AbsValue == 0)
     {
-        temp[i] = '0';
-        i++;
+        DigitBuf[I] = '0'; // Special case: represent zero as a single '0'
+        I++;
     }
-    while (uvalue > 0 && i < 32)
+    while (AbsValue > 0 && I < 32) // Extract digits least-significant first
     {
-        temp[i] = digits[uvalue % (uint32_t)base];
-        uvalue = uvalue / (uint32_t)base;
-        i++;
+        DigitBuf[I] = digits[AbsValue % (uint32_t)base];
+        AbsValue = AbsValue / (uint32_t)base;
+        I++;
     }
-    j = 0;
-    if (is_negative)
+    J = 0;
+    if (IsNegative)
     {
-        buffer[j] = '-';
-        j++;
+        buffer[J] = '-';
+        J++;
     }
-    while (i > 0)
+    while (I > 0) // Copy digits in reverse to get most-significant first
     {
-        i--;
-        buffer[j] = temp[i];
-        j++;
+        I--;
+        buffer[J] = DigitBuf[I];
+        J++;
     }
-    buffer[j] = '\0';
+    buffer[J] = '\0';
 }
 
+/* Convert unsigned integer 'value' to a null-terminated string in the given
+   base (2-16) and write it into 'buffer'.  Same reversed-digit approach as
+   k_itoa but without sign handling. */
 void k_utoa(uint32_t value, char *buffer, int base)
 {
     static const char   digits[] = "0123456789ABCDEF";
-    char                temp[33];
-    int                 i;
-    int                 j;
+    char                DigitBuf[33];
+    int                 I;
+    int                 J;
 
     if (buffer == NULL || base < 2 || base > 16)
     {
         return;
     }
-    i = 0;
+    I = 0;
     if (value == 0)
     {
-        temp[i] = '0';
-        i++;
+        DigitBuf[I] = '0';
+        I++;
     }
-    while (value > 0 && i < 32)
+    while (value > 0 && I < 32)
     {
-        temp[i] = digits[value % (uint32_t)base];
+        DigitBuf[I] = digits[value % (uint32_t)base];
         value = value / (uint32_t)base;
-        i++;
+        I++;
     }
-    j = 0;
-    while (i > 0)
+    J = 0;
+    while (I > 0)
     {
-        i--;
-        buffer[j] = temp[i];
-        j++;
+        I--;
+        buffer[J] = DigitBuf[I];
+        J++;
     }
-    buffer[j] = '\0';
+    buffer[J] = '\0';
 }

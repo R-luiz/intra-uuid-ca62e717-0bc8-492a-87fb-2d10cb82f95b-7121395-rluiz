@@ -28,12 +28,12 @@
 
 typedef struct s_mouse_event
 {
-    int8_t      delta_x;
-    int8_t      delta_y;
-    int8_t      delta_z;
-    bool_t      left_btn;
-    bool_t      right_btn;
-    bool_t      middle_btn;
+    int8_t      DeltaX;
+    int8_t      DeltaY;
+    int8_t      DeltaZ;
+    bool_t      LeftButton;
+    bool_t      RightButton;
+    bool_t      MiddleButton;
 }   t_mouse_event;
 
 void        mouse_init(void);

@@ -11,12 +11,12 @@
 
 typedef struct s_vtty
 {
-    uint16_t    buffer[VTTY_BUFFER_SIZE];
-    size_t      cursor_row;
-    size_t      cursor_col;
-    size_t      scroll_offset;
-    size_t      total_lines;
-    uint8_t     color;
+    uint16_t    Buffer[VTTY_BUFFER_SIZE];
+    size_t      CursorRow;
+    size_t      CursorCol;
+    size_t      ScrollOffset;
+    size_t      TotalLines;
+    uint8_t     Color;
 }   t_vtty;
 
 void    vtty_init(void);

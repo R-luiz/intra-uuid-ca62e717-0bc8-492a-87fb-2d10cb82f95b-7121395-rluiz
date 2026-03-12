@@ -35,17 +35,17 @@
 
 typedef struct s_keyboard_state
 {
-    bool_t      shift_pressed;
-    bool_t      ctrl_pressed;
-    bool_t      alt_pressed;
-    bool_t      caps_lock;
+    bool_t      ShiftPressed;
+    bool_t      CtrlPressed;
+    bool_t      AltPressed;
+    bool_t      CapsLock;
 }   t_keyboard_state;
 
 typedef struct s_key_event
 {
-    uint8_t     scancode;
-    char        ascii;
-    bool_t      pressed;
+    uint8_t     Scancode;
+    char        Ascii;
+    bool_t      IsPressed;
 }   t_key_event;
 
 void        keyboard_init(void);

@@ -22,26 +22,26 @@
 
 typedef struct s_idt_entry
 {
-    uint16_t    offset_low;
-    uint16_t    selector;
-    uint8_t     zero;
-    uint8_t     type_attr;
-    uint16_t    offset_high;
+    uint16_t    OffsetLow;
+    uint16_t    Selector;
+    uint8_t     Reserved;
+    uint8_t     TypeAttr;
+    uint16_t    OffsetHigh;
 }   PACKED t_idt_entry;
 
 typedef struct s_idt_ptr
 {
-    uint16_t    limit;
-    uint32_t    base;
+    uint16_t    Limit;
+    uint32_t    Base;
 }   PACKED t_idt_ptr;
 
 typedef struct s_interrupt_frame
 {
-    uint32_t    eip;
-    uint32_t    cs;
-    uint32_t    eflags;
-    uint32_t    esp;
-    uint32_t    ss;
+    uint32_t    Eip;
+    uint32_t    Cs;
+    uint32_t    EFlags;
+    uint32_t    Esp;
+    uint32_t    Ss;
 }   t_interrupt_frame;
 
 void    idt_init(void);

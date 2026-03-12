@@ -30,10 +30,10 @@ typedef enum e_vga_color
 
 typedef struct s_vga_terminal
 {
-    size_t          cursor_row;
-    size_t          cursor_col;
-    uint8_t         current_color;
-    volatile uint16_t   *buffer;
+    size_t          CursorRow;
+    size_t          CursorCol;
+    uint8_t         CurrentColor;
+    volatile uint16_t   *Buffer;
 }   t_vga_terminal;
 
 void    vga_init(void);
