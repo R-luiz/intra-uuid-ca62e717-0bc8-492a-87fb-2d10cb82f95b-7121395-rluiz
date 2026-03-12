@@ -1,32 +1,27 @@
 #include "../include/vtty.h"
 #include "../lib/string.h"
 
-/* Four independent virtual terminals, each with a 200-line scrollback buffer. */
 static t_vtty           g_Terminals[VTTY_COUNT];
-
-/* Index of the terminal currently shown on screen (0-3). */
 static uint8_t          g_CurrentTerminal;
 
 /* Direct pointer to VGA text memory at 0xB8000; volatile prevents the
    compiler from caching writes since the GPU reads this memory too. */
 static volatile uint16_t *g_VgaBuffer = (volatile uint16_t *)VGA_MEMORY_ADDRESS;
 
-/* Pack a character and colour into the 16-bit format the VGA buffer expects. */
 static inline uint16_t vga_entry(char c, uint8_t color)
 {
     return ((uint16_t)c | ((uint16_t)color << 8));
 }
 
-/* Convert 2D terminal buffer coordinates to a linear index. */
 static inline size_t buffer_index(size_t x, size_t y)
 {
     return (y * VGA_WIDTH + x);
 }
 
-/* Copy the visible portion of the current terminal's buffer into VGA memory
-   and move the hardware cursor to the right spot.
-   When the user has scrolled back, the cursor is hidden by placing it
-   off-screen so it does not appear on old content. */
+/* Copy the visible portion of the active terminal's buffer into VGA memory
+   and position the hardware cursor accordingly.
+   When the user has scrolled back into history, the cursor is hidden
+   by placing it off-screen. */
 static void vtty_refresh_display(void)
 {
     t_vtty  *Term;
@@ -37,7 +32,6 @@ static void vtty_refresh_display(void)
 
     Term = &g_Terminals[g_CurrentTerminal];
 
-    // Find which buffer row should appear at the top of the visible area
     if (Term->CursorRow < VGA_HEIGHT)
     {
         DisplayStart = 0;
@@ -47,7 +41,6 @@ static void vtty_refresh_display(void)
         DisplayStart = Term->CursorRow - VGA_HEIGHT + 1;
     }
 
-    // Apply user scroll: pull DisplayStart back by ScrollOffset rows
     if (DisplayStart >= Term->ScrollOffset)
     {
         DisplayStart = DisplayStart - Term->ScrollOffset;
@@ -57,7 +50,6 @@ static void vtty_refresh_display(void)
         DisplayStart = 0;
     }
 
-    // Copy VGA_HEIGHT rows from the terminal buffer into VGA memory
     DstIdx = 0;
     I = 0;
     while (I < VGA_HEIGHT)
@@ -71,7 +63,6 @@ static void vtty_refresh_display(void)
 
     if (Term->ScrollOffset == 0)
     {
-        // No scrollback active — show cursor at its real position
         size_t VisibleRow;
         if (Term->CursorRow >= DisplayStart)
         {
@@ -85,7 +76,6 @@ static void vtty_refresh_display(void)
     }
     else
     {
-        // User is viewing history — hide cursor so it does not overlap old text
         vga_set_cursor(VGA_WIDTH, VGA_HEIGHT);
     }
 }
@@ -136,15 +126,14 @@ void vtty_switch(uint8_t terminal)
     vtty_refresh_display();
 }
 
-/* Return the index of the currently displayed terminal. */
 uint8_t vtty_get_current(void)
 {
     return (g_CurrentTerminal);
 }
 
-/* Scroll the terminal buffer up by one line when the cursor hits the bottom
-   of the 200-line scrollback region.  Every line is moved one row earlier,
-   the last line is cleared, and the cursor row is kept at the last valid line. */
+/* Shift the entire terminal buffer up by one line when the cursor reaches
+   the bottom of the 200-line scrollback region. The last line is cleared
+   and the cursor stays at the final row. */
 static void vtty_scroll_content(void)
 {
     size_t      I;
@@ -156,12 +145,11 @@ static void vtty_scroll_content(void)
 
     if (Term->CursorRow < VTTY_SCROLLBACK_LINES - 1)
     {
-        return; // Still room — no need to scroll yet
+        return;
     }
 
     Blank = vga_entry(' ', Term->Color);
 
-    // Shift every line one row up in the buffer
     I = 0;
     while (I < (VTTY_SCROLLBACK_LINES - 1) * VGA_WIDTH)
     {
@@ -169,7 +157,6 @@ static void vtty_scroll_content(void)
         I++;
     }
 
-    // Clear the new blank last row
     LastRowStart = (VTTY_SCROLLBACK_LINES - 1) * VGA_WIDTH;
     I = 0;
     while (I < VGA_WIDTH)
@@ -182,8 +169,8 @@ static void vtty_scroll_content(void)
 }
 
 /* Write one character to the active terminal at the current cursor position.
-   Cancels any user scrollback so new output is always visible.
-   Handles \n, \r, \t, \b; wraps lines and scrolls when needed. */
+   Any pending scrollback is cancelled so new output is always visible.
+   Handles \n, \r, \t (4-column aligned), \b; wraps lines and scrolls as needed. */
 void vtty_putchar(char c)
 {
     t_vtty  *Term;
@@ -191,7 +178,7 @@ void vtty_putchar(char c)
 
     Term = &g_Terminals[g_CurrentTerminal];
 
-    Term->ScrollOffset = 0; // New output snaps the view back to the bottom
+    Term->ScrollOffset = 0;
 
     if (c == '\n')
     {
@@ -199,7 +186,7 @@ void vtty_putchar(char c)
         Term->CursorRow++;
         if (Term->CursorRow > Term->TotalLines)
         {
-            Term->TotalLines = Term->CursorRow; // Track the highest row ever written
+            Term->TotalLines = Term->CursorRow;
         }
     }
     else if (c == '\r')
@@ -208,7 +195,7 @@ void vtty_putchar(char c)
     }
     else if (c == '\t')
     {
-        Term->CursorCol = (Term->CursorCol + 4U) & ~3U; // Align to 4-column boundary
+        Term->CursorCol = (Term->CursorCol + 4U) & ~3U;
     }
     else if (c == '\b')
     {
@@ -226,7 +213,7 @@ void vtty_putchar(char c)
         Term->CursorCol++;
     }
 
-    if (Term->CursorCol >= VGA_WIDTH) // Wrap at end of line
+    if (Term->CursorCol >= VGA_WIDTH)
     {
         Term->CursorCol = 0;
         Term->CursorRow++;
@@ -236,7 +223,7 @@ void vtty_putchar(char c)
         }
     }
 
-    if (Term->CursorRow >= VTTY_SCROLLBACK_LINES) // Scroll when buffer is full
+    if (Term->CursorRow >= VTTY_SCROLLBACK_LINES)
     {
         vtty_scroll_content();
     }
@@ -244,7 +231,6 @@ void vtty_putchar(char c)
     vtty_refresh_display();
 }
 
-/* Write every character of a null-terminated string to the active terminal. */
 void vtty_putstr(const char *str)
 {
     size_t I;
@@ -262,13 +248,12 @@ void vtty_putstr(const char *str)
     }
 }
 
-/* Set the text colour for all subsequent writes to the active terminal. */
 void vtty_set_color(uint8_t color)
 {
     g_Terminals[g_CurrentTerminal].Color = color;
 }
 
-/* Erase all content from the active terminal and reset its cursor and scroll state. */
+/* Erase all content from the active terminal and reset cursor and scroll state. */
 void vtty_clear(void)
 {
     size_t      I;
@@ -293,8 +278,8 @@ void vtty_clear(void)
     vtty_refresh_display();
 }
 
-/* Scroll the view backward by 'lines' rows so the user can read older output.
-   Clamped to not scroll past the oldest content. */
+/* Scroll the view backward by 'lines' rows into history.
+   Clamped so it cannot go past the oldest written line. */
 void vtty_scroll_up(size_t lines)
 {
     t_vtty  *Term;
@@ -302,7 +287,6 @@ void vtty_scroll_up(size_t lines)
 
     Term = &g_Terminals[g_CurrentTerminal];
 
-    // Maximum we can scroll back is (total rows written) - (visible rows)
     if (Term->CursorRow >= VGA_HEIGHT)
     {
         MaxOffset = Term->CursorRow - VGA_HEIGHT + 1;
@@ -315,14 +299,14 @@ void vtty_scroll_up(size_t lines)
     Term->ScrollOffset += lines;
     if (Term->ScrollOffset > MaxOffset)
     {
-        Term->ScrollOffset = MaxOffset; // Clamp at oldest visible row
+        Term->ScrollOffset = MaxOffset;
     }
 
     vtty_refresh_display();
 }
 
-/* Scroll the view forward by 'lines' rows back toward the most recent output.
-   Clamped so the offset does not go below zero. */
+/* Scroll the view forward by 'lines' rows back toward live output.
+   Clamped so the offset cannot go below zero. */
 void vtty_scroll_down(size_t lines)
 {
     t_vtty  *Term;
@@ -335,7 +319,7 @@ void vtty_scroll_down(size_t lines)
     }
     else
     {
-        Term->ScrollOffset = 0; // Clamp at bottom (live view)
+        Term->ScrollOffset = 0;
     }
 
     vtty_refresh_display();

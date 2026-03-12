@@ -1,7 +1,6 @@
 #include "../include/keyboard.h"
 #include "../include/pic.h"
 
-/* Read one byte from an x86 I/O port and return it. */
 static inline uint8_t inb(uint16_t port)
 {
     uint8_t Value;
@@ -26,7 +25,7 @@ static const char g_scancode_to_ascii[128] = {
     0,    0,    0,    0,    0,    0,    0,    0
 };
 
-/* Same table with shift held: uppercase letters and shifted symbols. */
+/* Same table with Shift held: uppercase letters and shifted symbols. */
 static const char g_scancode_to_ascii_shift[128] = {
     0,    27,  '!',  '@',  '#',  '$',  '%',  '^',
     '&',  '*',  '(',  ')',  '_',  '+',  '\b', '\t',
@@ -42,13 +41,13 @@ static const char g_scancode_to_ascii_shift[128] = {
     0,    0,    0,    0,    0,    0,    0,    0
 };
 
-static t_keyboard_state g_KbState;                       /* Current modifier key state */
-static t_key_event      g_KeyBuffer[KEYBOARD_BUFFER_SIZE]; /* Circular event queue */
-static size_t           g_BufferRead;                    /* Next-to-read index */
-static size_t           g_BufferWrite;                   /* Next-to-write index */
-static size_t           g_BufferCount;                   /* Events waiting in queue */
-static uint8_t          g_LastScancode;                  /* Previous scancode for debounce */
-static uint32_t         g_DebounceCounter;               /* Consecutive identical key count */
+static t_keyboard_state g_KbState;
+static t_key_event      g_KeyBuffer[KEYBOARD_BUFFER_SIZE];
+static size_t           g_BufferRead;
+static size_t           g_BufferWrite;
+static size_t           g_BufferCount;
+static uint8_t          g_LastScancode;
+static uint32_t         g_DebounceCounter;
 
 /* Initialise the keyboard driver: clear all state, zero the event buffer,
    then unmask IRQ1 on the PIC so keyboard interrupts can fire. */
@@ -76,23 +75,22 @@ void keyboard_init(void)
         I++;
     }
 
-    pic_clear_mask(1); // IRQ1 = PS/2 keyboard
+    pic_clear_mask(1);
 }
 
-/* Look up the ASCII character for a scancode, accounting for Shift and Caps Lock.
-   Shift XOR CapsLock determines whether to use the uppercase table.
-   Returns 0 for scancodes that have no ASCII equivalent (function keys, modifiers). */
+/* Return the ASCII character for the given scancode, accounting for Shift
+   and Caps Lock.  Shift XOR CapsLock selects the uppercase table.
+   Returns 0 for scancodes with no printable equivalent. */
 static char scancode_to_ascii(uint8_t Scancode)
 {
     char    Ch;
     bool_t  IsUppercase;
 
-    if (Scancode >= 128) // Release codes (≥ 0x80) — no ASCII
+    if (Scancode >= 128)
     {
         return (0);
     }
 
-    // XOR: shift alone → uppercase, caps alone → uppercase, both → lowercase (toggle)
     IsUppercase = (bool_t)(g_KbState.ShiftPressed ^ g_KbState.CapsLock);
 
     if (IsUppercase)
@@ -107,8 +105,8 @@ static char scancode_to_ascii(uint8_t Scancode)
     return (Ch);
 }
 
-/* Track the state of modifier keys (Shift, Ctrl, Alt, Caps Lock) based on
-   press and release events.  Caps Lock toggles on each key press. */
+/* Update the live state of modifier keys on each press or release.
+   Caps Lock is toggled rather than set/cleared directly. */
 static void update_keyboard_state(uint8_t Scancode, bool_t IsPressed)
 {
     if (Scancode == KEY_LSHIFT || Scancode == KEY_RSHIFT)
@@ -125,17 +123,17 @@ static void update_keyboard_state(uint8_t Scancode, bool_t IsPressed)
     }
     else if (Scancode == KEY_CAPS && IsPressed)
     {
-        g_KbState.CapsLock = (bool_t)(!g_KbState.CapsLock); // Toggle on press only
+        g_KbState.CapsLock = (bool_t)(!g_KbState.CapsLock);
     }
 }
 
-/* Add a key event to the circular buffer.
-   Silently drops the event if the buffer is full — oldest events are kept. */
+/* Enqueue a key event in the circular buffer.
+   Silently drops the event when the buffer is full, keeping older events. */
 static void buffer_add_key(t_key_event Event)
 {
     if (g_BufferCount >= KEYBOARD_BUFFER_SIZE)
     {
-        return; // Buffer full — discard this event
+        return;
     }
 
     g_KeyBuffer[g_BufferWrite] = Event;
@@ -143,9 +141,9 @@ static void buffer_add_key(t_key_event Event)
     g_BufferCount++;
 }
 
-/* IRQ1 handler: reads one scancode from port 0x60, determines if it is a
-   press or release, updates modifier state, applies a 5-event debounce filter
-   for held keys, then enqueues the event and sends EOI to the PIC. */
+/* IRQ1 handler: read one scancode from port 0x60, resolve press or release,
+   update modifier state, apply a 5-event debounce filter for held keys,
+   enqueue the event, and send EOI to the PIC. */
 void keyboard_handler(void)
 {
     uint8_t         Scancode;
@@ -153,21 +151,18 @@ void keyboard_handler(void)
     t_key_event     Event;
     bool_t          IsDuplicate;
 
-    Scancode = inb(KEYBOARD_DATA_PORT); // Port 0x60 = keyboard data register
-    // Bit 7 set means key release; clear = key press
+    Scancode = inb(KEYBOARD_DATA_PORT);
     IsPressed = (bool_t)((Scancode & KEY_RELEASED_OFFSET) == 0);
 
     if (!IsPressed)
     {
-        // Strip the release bit to get the base scancode
         Scancode = (uint8_t)(Scancode & ~KEY_RELEASED_OFFSET);
-        g_LastScancode = 0;       // Reset debounce on any release
+        g_LastScancode = 0;
         g_DebounceCounter = 0;
     }
 
     update_keyboard_state(Scancode, IsPressed);
 
-    // Ignore the first 5 repeats of a held key to avoid flooding the buffer
     IsDuplicate = (bool_t)(IsPressed && Scancode == g_LastScancode &&
                             g_DebounceCounter < 5);
 
@@ -189,16 +184,15 @@ void keyboard_handler(void)
         g_DebounceCounter = 0;
     }
 
-    pic_send_eoi(1); // IRQ1 — always acknowledge after reading
+    pic_send_eoi(1);
 }
 
-/* Return TRUE if there is at least one unread event in the buffer. */
 bool_t keyboard_has_key(void)
 {
     return ((bool_t)(g_BufferCount > 0));
 }
 
-/* Dequeue and return the oldest event in the buffer.
+/* Dequeue and return the oldest key event.
    Returns a zeroed event if the buffer is empty. */
 t_key_event keyboard_get_key(void)
 {
@@ -219,8 +213,8 @@ t_key_event keyboard_get_key(void)
     return (Event);
 }
 
-/* Block until a key with a printable ASCII value is pressed, then return it.
-   Uses the HLT instruction so the CPU is idle rather than busy-waiting. */
+/* Block until a printable key is pressed and return its ASCII value.
+   Uses HLT so the CPU sleeps between interrupts rather than busy-waiting. */
 char keyboard_getchar(void)
 {
     t_key_event Event;
@@ -229,19 +223,18 @@ char keyboard_getchar(void)
     {
         while (!keyboard_has_key())
         {
-            __asm__ volatile ("hlt"); // Sleep until the next interrupt wakes us
+            __asm__ volatile ("hlt");
         }
 
         Event = keyboard_get_key();
 
-        if (Event.Ascii != 0) // Skip non-printable events (modifiers, function keys)
+        if (Event.Ascii != 0)
         {
             return (Event.Ascii);
         }
     }
 }
 
-/* Return the current state of the Alt key (TRUE = held down). */
 bool_t keyboard_alt_pressed(void)
 {
     return (g_KbState.AltPressed);

@@ -5,19 +5,19 @@
 #include "../include/mouse.h"
 #include "../include/vtty.h"
 
-/* Wrap GCC's built-in variadic argument macros so we do not depend on
-   <stdarg.h>, which is not available in a freestanding environment. */
+/* Use GCC built-ins instead of <stdarg.h>, which is unavailable in
+   a freestanding environment. */
 typedef __builtin_va_list   va_list;
 #define va_start(ap, last)  __builtin_va_start(ap, last)
 #define va_arg(ap, type)    __builtin_va_arg(ap, type)
 #define va_end(ap)          __builtin_va_end(ap)
 
 /* Display a red-screen error message and halt the CPU permanently.
-   Called via the KERNEL_PANIC() macro which injects __FILE__ and __LINE__
-   so the crash location is always shown. Never returns. */
+   Called via KERNEL_PANIC() which injects __FILE__ and __LINE__ automatically.
+   Never returns. */
 void NORETURN kernel_panic(const char *file, int line, const char *msg)
 {
-    char LineStr[12]; // Enough for any 32-bit decimal number + null
+    char LineStr[12];
 
     vga_set_color(vga_make_color(VGA_COLOR_WHITE, VGA_COLOR_RED));
     vga_clear();
@@ -38,19 +38,19 @@ void NORETURN kernel_panic(const char *file, int line, const char *msg)
     vga_putstr("\n\n");
     vga_putstr("  System halted.\n");
 
-    while (1) // Disable interrupts and halt; loop so the compiler knows we do not return
+    while (1)
     {
         __asm__ volatile ("cli");
         __asm__ volatile ("hlt");
     }
 }
 
-/* Convert a number to a string and print it via vga_putstr.
-   Supports signed (base 10) and unsigned integers in any base 2-16.
-   When base is 16 and uppercase is 0 the hex digits a-f are lowercased. */
+/* Convert a number to a string and write it to the VGA screen.
+   Handles signed/unsigned integers in any base 2-16.
+   When base is 16 and uppercase is 0, hex digits are lowercased. */
 static void printk_putnum(uint32_t num, int base, int is_signed, int uppercase)
 {
-    char DigitBuf[33]; // 32 binary digits + null terminator
+    char DigitBuf[33];
 
     if (is_signed)
     {
@@ -62,7 +62,6 @@ static void printk_putnum(uint32_t num, int base, int is_signed, int uppercase)
     }
     if (!uppercase && base == 16)
     {
-        // k_itoa/k_utoa produce uppercase hex — convert A-F to a-f
         size_t I = 0;
         while (DigitBuf[I] != '\0')
         {
@@ -76,9 +75,9 @@ static void printk_putnum(uint32_t num, int base, int is_signed, int uppercase)
     vga_putstr(DigitBuf);
 }
 
-/* Kernel printf: format and print to the VGA screen.
+/* Kernel printf: format and write to the VGA screen.
    Supported specifiers: %s %c %d %i %u %x %X %p %%.
-   NULL string pointers print as "(null)". */
+   NULL string pointers are printed as "(null)". */
 void printk(const char *format, ...)
 {
     va_list Args;
@@ -120,26 +119,26 @@ void printk(const char *format, ...)
             else if (FormatChar == 'x')
             {
                 uint32_t num = va_arg(Args, uint32_t);
-                printk_putnum(num, 16, 0, 0); // Lowercase hex
+                printk_putnum(num, 16, 0, 0);
             }
             else if (FormatChar == 'X')
             {
                 uint32_t num = va_arg(Args, uint32_t);
-                printk_putnum(num, 16, 0, 1); // Uppercase hex
+                printk_putnum(num, 16, 0, 1);
             }
             else if (FormatChar == 'p')
             {
                 uint32_t ptr = (uint32_t)va_arg(Args, void *);
                 vga_putstr("0x");
-                printk_putnum(ptr, 16, 0, 0); // Pointer as lowercase hex with 0x prefix
+                printk_putnum(ptr, 16, 0, 0);
             }
             else if (FormatChar == '%')
             {
-                vga_putchar('%'); // Escaped percent literal
+                vga_putchar('%');
             }
             else
             {
-                vga_putchar('%'); // Unknown specifier — print verbatim
+                vga_putchar('%');
                 vga_putchar(FormatChar);
             }
         }
@@ -152,7 +151,6 @@ void printk(const char *format, ...)
     va_end(Args);
 }
 
-/* Print the ASCII art "42" logo in light cyan. */
 static void display_42_banner(void)
 {
     vtty_set_color(vga_make_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK));
@@ -169,21 +167,20 @@ static void display_42_banner(void)
     vtty_putstr("\n");
 }
 
-/* Entry point called from boot.asm after the GDT and stack are set up.
-   Initialises all hardware subsystems in dependency order, prints the
-   startup banner, enables interrupts, then idles in a loop waiting for
-   keyboard and mouse events to be processed by the interrupt handlers. */
+/* Entry point called from boot.asm once the GDT and stack are ready.
+   Initialises hardware subsystems in dependency order, displays the startup
+   banner, enables interrupts, then idles with HLT between events. */
 void kernel_main(void)
 {
-    vga_init();    // VGA must come first so panic screens work
+    vga_init();
 
-    pic_init();    // Remap IRQ vectors and mask all interrupts
-    idt_init();    // Register all 256 interrupt/exception handlers
+    pic_init();
+    idt_init();
 
-    keyboard_init(); // Unmask IRQ1
-    mouse_init();    // Unmask IRQ2 and IRQ12
+    keyboard_init();
+    mouse_init();
 
-    vtty_init();   // Initialise 4 virtual terminals (depends on VGA being ready)
+    vtty_init();
 
     vtty_set_color(vga_make_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
     vtty_putstr("===========================================\n");
@@ -198,11 +195,11 @@ void kernel_main(void)
 
     display_42_banner();
 
-    __asm__ volatile ("sti"); // Enable interrupts — keyboard/mouse handlers can now fire
+    __asm__ volatile ("sti");
 
     vtty_set_color(vga_make_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
 
-    while (1) // Idle: the CPU sleeps between interrupts, consuming minimal power
+    while (1)
     {
         __asm__ volatile ("hlt");
     }

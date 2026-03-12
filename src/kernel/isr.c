@@ -6,8 +6,7 @@
 #include "../include/vtty.h"
 
 /* Handle a CPU exception (vectors 0-31).
-   For now we halt immediately because exceptions mean the kernel is in an
-   unrecoverable state — no safe way to continue. */
+   Halts immediately — exceptions mean the kernel is in an unrecoverable state. */
 void isr_handler(void)
 {
     __asm__ volatile ("cli; hlt");
@@ -15,14 +14,14 @@ void isr_handler(void)
 }
 
 /* Process all queued keyboard events after an IRQ1 interrupt.
-   Translates scancodes to ASCII, and routes Alt+F1-F4 to terminal switching
-   instead of printing them as characters. */
+   Alt+F1-F4 switches virtual terminals; all other printable keys go to the
+   active terminal. */
 static void handle_keyboard_irq(void)
 {
     t_key_event Key;
     bool_t      AltHeld;
 
-    keyboard_handler(); // Read scancode from hardware and queue the event
+    keyboard_handler();
 
     while (keyboard_has_key())
     {
@@ -31,24 +30,23 @@ static void handle_keyboard_irq(void)
 
         if (AltHeld && Key.Scancode >= KEY_F1 && Key.Scancode <= KEY_F4)
         {
-            // Alt+F1-F4 switches virtual terminals (F1=0, F2=1, F3=2, F4=3)
             vtty_switch((uint8_t)(Key.Scancode - KEY_F1));
         }
         else if (Key.Ascii != 0)
         {
-            vtty_putchar(Key.Ascii); // Print printable characters to active terminal
+            vtty_putchar(Key.Ascii);
         }
     }
 }
 
 /* Process all queued mouse events after an IRQ12 interrupt.
-   Only handles scroll wheel movement — positive delta scrolls up, negative down.
-   Button clicks and pointer movement are captured but not acted upon here. */
+   Only the scroll wheel is acted upon; button and motion data are consumed
+   but not forwarded further. */
 static void handle_mouse_irq(void)
 {
     t_mouse_event Event;
 
-    mouse_handler(); // Read packet bytes from hardware and queue the event
+    mouse_handler();
 
     while (mouse_has_event())
     {
@@ -56,34 +54,34 @@ static void handle_mouse_irq(void)
 
         if (Event.DeltaZ > 0)
         {
-            vtty_scroll_up(3);   // Scroll up 3 lines per wheel tick
+            vtty_scroll_up(3);
         }
         else if (Event.DeltaZ < 0)
         {
-            vtty_scroll_down(3); // Scroll down 3 lines per wheel tick
+            vtty_scroll_down(3);
         }
     }
 }
 
-/* Dispatch a hardware interrupt to its device handler.
-   'irq_num' is the raw IDT vector (32-47); we subtract 32 to get the
-   PIC-relative IRQ index (0-15) before routing. */
+/* Dispatch a hardware interrupt to the right device handler.
+   irq_num is the raw IDT vector (32-47); subtracting 32 gives the PIC-relative
+   IRQ index used by the hardware. */
 void irq_handler(uint32_t irq_num)
 {
     uint8_t IrqIndex;
 
-    IrqIndex = (uint8_t)(irq_num - 32); // Convert IDT vector to PIC IRQ index
+    IrqIndex = (uint8_t)(irq_num - 32);
 
-    if (IrqIndex == 1)          // IRQ1 = PS/2 keyboard
+    if (IrqIndex == 1)
     {
         handle_keyboard_irq();
     }
-    else if (IrqIndex == 12)    // IRQ12 = PS/2 mouse
+    else if (IrqIndex == 12)
     {
         handle_mouse_irq();
     }
     else
     {
-        pic_send_eoi(IrqIndex); // Acknowledge unhandled IRQs so the PIC is not stuck
+        pic_send_eoi(IrqIndex);
     }
 }

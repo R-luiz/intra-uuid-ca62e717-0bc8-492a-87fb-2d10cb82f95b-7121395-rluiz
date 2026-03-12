@@ -15,61 +15,55 @@ static inline uint8_t inb(uint16_t port)
     return (Value);
 }
 
-/* Write to port 0x80 (POST diagnostic port) to introduce a short I/O delay.
-   Required after sending commands to the PIC to let the chip settle. */
+/* Write to port 0x80 to introduce a short I/O delay after PIC commands.
+   Port 0x80 is a POST diagnostic port — safe to write to with no side effects. */
 static inline void io_wait(void)
 {
-    outb(0x80, 0); // Port 0x80 is a safe "throwaway" port used purely for timing
+    outb(0x80, 0);
 }
 
 /* Initialise both 8259A PICs in cascade mode and remap their IRQ vectors.
-   By default the BIOS maps IRQ0-7 to vectors 0x08-0x0F which collide with
-   CPU exceptions, so we remap PIC1 to vectors 32-39 and PIC2 to 40-47.
-   All IRQs are masked at the end; drivers unmask only what they need. */
+   The BIOS default maps IRQ0-7 to vectors 0x08-0x0F, which collide with CPU
+   exceptions, so we remap PIC1 to vectors 32-39 and PIC2 to vectors 40-47.
+   All IRQs are masked at the end; each driver unmasks only what it needs. */
 void pic_init(void)
 {
-    // ICW1: start initialisation sequence, tell each PIC that ICW4 will follow
     outb(PIC1_COMMAND, (uint8_t)(ICW1_INIT | ICW1_ICW4));
     io_wait();
     outb(PIC2_COMMAND, (uint8_t)(ICW1_INIT | ICW1_ICW4));
     io_wait();
 
-    // ICW2: set vector offsets — PIC1 IRQs 0-7 → vectors 32-39
     outb(PIC1_DATA, 32);
     io_wait();
-    // PIC2 IRQs 8-15 → vectors 40-47
     outb(PIC2_DATA, 40);
     io_wait();
 
-    // ICW3: configure cascade — master has a slave on IR2 (bit 2 = 0b00000100)
-    outb(PIC1_DATA, 4); // Master: slave connected to IR2
+    outb(PIC1_DATA, 4);
     io_wait();
-    outb(PIC2_DATA, 2); // Slave: its cascade identity is IR2 on master
+    outb(PIC2_DATA, 2);
     io_wait();
 
-    // ICW4: use 8086 mode (not MCS-80 mode)
     outb(PIC1_DATA, ICW4_8086);
     io_wait();
     outb(PIC2_DATA, ICW4_8086);
     io_wait();
 
-    // Mask all IRQs — 0xFF means every bit is set (masked/disabled)
     outb(PIC1_DATA, 0xFF);
     outb(PIC2_DATA, 0xFF);
 }
 
-/* Send an End-Of-Interrupt signal so the PIC accepts the next interrupt.
-   IRQs 8-15 come through the slave, so both PICs must be notified. */
+/* Send an End-Of-Interrupt signal so the PIC can accept the next interrupt.
+   IRQs 8-15 come through the slave, so both PICs must receive the signal. */
 void pic_send_eoi(uint8_t irq)
 {
     if (irq >= 8)
     {
-        outb(PIC2_COMMAND, PIC_EOI); // Notify slave first
+        outb(PIC2_COMMAND, PIC_EOI);
     }
-    outb(PIC1_COMMAND, PIC_EOI); // Always notify master
+    outb(PIC1_COMMAND, PIC_EOI);
 }
 
-/* Disable (mask) a specific IRQ line so it can no longer trigger interrupts.
+/* Disable a specific IRQ line so it no longer triggers interrupts.
    Sets the corresponding bit in the PIC's Interrupt Mask Register. */
 void pic_set_mask(uint8_t irq)
 {
@@ -78,20 +72,20 @@ void pic_set_mask(uint8_t irq)
 
     if (irq < 8)
     {
-        Port = PIC1_DATA; // IRQs 0-7 belong to the master PIC
+        Port = PIC1_DATA;
     }
     else
     {
         Port = PIC2_DATA;
-        irq = (uint8_t)(irq - 8); // Normalise to slave's local pin number
+        irq = (uint8_t)(irq - 8);
     }
 
     Mask = inb(Port);
-    Mask = (uint8_t)(Mask | (1U << irq)); // Set bit = masked (disabled)
+    Mask = (uint8_t)(Mask | (1U << irq));
     outb(Port, Mask);
 }
 
-/* Enable (unmask) a specific IRQ line so it can trigger interrupts again.
+/* Enable a specific IRQ line so it can trigger interrupts again.
    Clears the corresponding bit in the PIC's Interrupt Mask Register. */
 void pic_clear_mask(uint8_t irq)
 {
@@ -105,10 +99,10 @@ void pic_clear_mask(uint8_t irq)
     else
     {
         Port = PIC2_DATA;
-        irq = (uint8_t)(irq - 8); // Normalise to slave's local pin number
+        irq = (uint8_t)(irq - 8);
     }
 
     Mask = inb(Port);
-    Mask = (uint8_t)(Mask & ~(1U << irq)); // Clear bit = unmasked (enabled)
+    Mask = (uint8_t)(Mask & ~(1U << irq));
     outb(Port, Mask);
 }
